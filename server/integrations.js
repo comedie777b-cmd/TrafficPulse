@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { query } from './db.js';
+import { decryptWebsiteKey } from './sites.js';
 
 const router = Router();
 let googleToken = null;
@@ -7,7 +8,7 @@ let googleTokenExpiresAt = 0;
 
 const config = {
   indexnow: () => Boolean(process.env.INDEXNOW_SITE_URL && process.env.INDEXNOW_KEY),
-  bing: () => Boolean(process.env.BING_WEBMASTER_API_KEY && process.env.BING_SITE_URL),
+  bing: () => Boolean(process.env.BING_WEBMASTER_API_KEY),
   googleSearchConsole: () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN && process.env.GOOGLE_SEARCH_CONSOLE_SITE),
   googleAnalytics: () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN && process.env.GOOGLE_ANALYTICS_PROPERTY_ID)
 };
@@ -94,12 +95,17 @@ router.post('/submit', requireAdmin, async (req, res) => {
   const provider = req.body?.provider;
   try {
     if (!['indexnow', 'bing'].includes(provider)) return res.status(400).json({ error: 'Choose IndexNow or Bing Webmaster for URL submission.' });
-    if (!config[provider]()) return res.status(400).json({ error: provider + ' is not configured. Add its settings in your Render environment variables.' });
-    const site = provider === 'indexnow' ? process.env.INDEXNOW_SITE_URL : process.env.BING_SITE_URL;
+    if (!config[provider]()) return res.status(400).json({ error: provider + ' is not configured. Add its API credential in your Render environment variables.' });
+    const websiteId = Number(req.body?.website_id);
+    if (!Number.isSafeInteger(websiteId) || websiteId < 1) throw new Error('Select a website before submitting URLs.');
+    const websiteResult = await query('SELECT * FROM websites WHERE id=$1', [websiteId]);
+    if (!websiteResult.rowCount) throw new Error('Selected website was not found. Add it in the Websites section first.');
+    const website = websiteResult.rows[0];
+    const site = website.website_url;
     const urls = validateUrls(req.body?.urls, site);
     if (provider === 'indexnow') {
-      const key = process.env.INDEXNOW_KEY;
-      const keyLocation = process.env.INDEXNOW_KEY_LOCATION || new URL('/' + key + '.txt', site).toString();
+      const key = decryptWebsiteKey(website.indexnow_key_iv, website.indexnow_key_encrypted);
+      const keyLocation = new URL('/' + key + '.txt', site).toString();
       const keyFile = await fetch(keyLocation);
       if (!keyFile.ok || (await keyFile.text()).trim() !== key) throw new Error('IndexNow key verification failed. Host a public text file named ' + key + '.txt containing the exact key on your website, or set INDEXNOW_KEY_LOCATION.');
       const response = await fetch('https://api.indexnow.org/indexnow', {
@@ -108,17 +114,17 @@ router.post('/submit', requireAdmin, async (req, res) => {
         body: JSON.stringify({ host: new URL(site).hostname, key, keyLocation, urlList: urls })
       });
       const message = response.status === 200 || response.status === 202 ? 'Accepted by IndexNow' : await response.text();
-      for (const url of urls) await record(provider, url, response.ok ? 'submitted' : 'failed', message);
+      for (const url of urls) await record(provider, url, response.ok ? 'submitted' : 'failed', message, websiteId);
       if (!response.ok) return res.status(502).json({ error: 'IndexNow returned HTTP ' + response.status + ': ' + message });
       return res.json({ provider, submitted: urls.length, status: 'submitted', message });
     }
     const response = await fetch('https://ssl.bing.com/webmaster/api.svc/json/SubmitUrlBatch?apikey=' + encodeURIComponent(process.env.BING_WEBMASTER_API_KEY), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ siteUrl: process.env.BING_SITE_URL, urlList: urls })
+      body: JSON.stringify({ siteUrl: site, urlList: urls })
     });
     const message = await response.text();
-    for (const url of urls) await record(provider, url, response.ok ? 'submitted' : 'failed', message || ('HTTP ' + response.status));
+    for (const url of urls) await record(provider, url, response.ok ? 'submitted' : 'failed', message || ('HTTP ' + response.status), websiteId);
     if (!response.ok) return res.status(502).json({ error: 'Bing returned HTTP ' + response.status + ': ' + message.slice(0, 400) });
     res.json({ provider, submitted: urls.length, status: 'submitted', message: 'Bing accepted the URL batch. Indexing is not guaranteed.' });
   } catch (error) {
