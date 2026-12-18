@@ -18,7 +18,7 @@ function siteHost(value) {
   return url.hostname.toLowerCase();
 }
 
-function validateUrls(urls, configuredSite) {
+function requireAdmin(req, res, next) {\n  const expected = process.env.TRAFFICPULSE_ADMIN_TOKEN;\n  if (!expected) return res.status(503).json({ error: 'Set TRAFFICPULSE_ADMIN_TOKEN in Render before using protected integrations.' });\n  if (req.get('x-admin-token') !== expected) return res.status(401).json({ error: 'Admin token is missing or incorrect.' });\n  next();\n}\n\nfunction validateUrls(urls, configuredSite) {
   if (!Array.isArray(urls) || urls.length < 1 || urls.length > 100) throw new Error('Submit between 1 and 100 URLs per batch.');
   const host = siteHost(configuredSite);
   return [...new Set(urls.map(value => {
@@ -73,14 +73,14 @@ router.get('/status', (_req, res) => {
   ]);
 });
 
-router.get('/submissions', async (_req, res) => {
+router.get('/submissions', requireAdmin, async (_req, res) => {
   try {
     const result = await query('SELECT id, provider, submitted_url, status, message, created_at FROM submission_logs ORDER BY created_at DESC LIMIT 100');
     res.json(result.rows);
   } catch (error) { res.status(503).json({ error: error.message }); }
 });
 
-router.post('/submit', async (req, res) => {
+router.post('/submit', requireAdmin, async (req, res) => {
   const provider = req.body?.provider;
   try {
     if (!['indexnow', 'bing'].includes(provider)) return res.status(400).json({ error: 'Choose IndexNow or Bing Webmaster for URL submission.' });
@@ -116,7 +116,7 @@ router.post('/submit', async (req, res) => {
   }
 });
 
-router.post('/sitemap', async (req, res) => {
+router.post('/sitemap', requireAdmin, async (req, res) => {
   try {
     if (!config.googleSearchConsole()) return res.status(400).json({ error: 'Google Search Console is not configured. Add Google OAuth and GOOGLE_SEARCH_CONSOLE_SITE in Render.' });
     const sitemap = new URL(req.body?.sitemap_url);
@@ -129,7 +129,7 @@ router.post('/sitemap', async (req, res) => {
   } catch (error) { res.status(400).json({ error: error.message }); }
 });
 
-router.get('/analytics', async (_req, res) => {
+router.get('/analytics', requireAdmin, async (_req, res) => {
   try {
     if (!config.googleAnalytics()) return res.status(400).json({ error: 'Google Analytics is not configured. Add Google OAuth and GOOGLE_ANALYTICS_PROPERTY_ID in Render.' });
     const endDate = new Date();
