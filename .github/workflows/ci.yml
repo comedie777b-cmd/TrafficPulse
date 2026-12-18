@@ -1,4 +1,5 @@
 name: TrafficPulse CI
+# Validates the current application and API code on each push.
 on:
   push:
     branches: [main]
