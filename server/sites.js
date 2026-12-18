@@ -48,6 +48,8 @@ router.get('/', admin, async (_req, res) => {
       name: site.name,
       website_url: site.website_url,
       website_type: site.website_type,
+      google_search_console_site: site.google_search_console_site,
+      google_analytics_property_id: site.google_analytics_property_id,
       indexnow_key: decryptWebsiteKey(site.indexnow_key_iv, site.indexnow_key_encrypted),
       created_at: site.created_at
     })));
@@ -61,12 +63,15 @@ router.post('/', admin, async (req, res) => {
     const name = String(req.body?.name || '').trim().slice(0, 100);
     const websiteUrl = normalizeWebsite(req.body?.website_url || '');
     const websiteType = ['referral', 'affiliate', 'content', 'other'].includes(req.body?.website_type) ? req.body.website_type : 'content';
+    const googleSearchConsoleSite = String(req.body?.google_search_console_site || '').trim().slice(0, 255) || null;
+    const googleAnalyticsPropertyId = String(req.body?.google_analytics_property_id || '').trim();
+    if (googleAnalyticsPropertyId && !/^\\d+$/.test(googleAnalyticsPropertyId)) throw new Error('Google Analytics property ID must contain numbers only.');
     if (!name) throw new Error('Enter a name for this website.');
     const key = randomBytes(16).toString('hex');
     const sealed = encrypt(key);
     const result = await query(
-      'INSERT INTO websites(name, website_url, website_type, indexnow_key_iv, indexnow_key_encrypted) VALUES($1,$2,$3,$4,$5) RETURNING id, name, website_url, website_type, created_at',
-      [name, websiteUrl, websiteType, sealed.iv, sealed.encrypted]
+      'INSERT INTO websites(name, website_url, website_type, indexnow_key_iv, indexnow_key_encrypted, google_search_console_site, google_analytics_property_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, name, website_url, website_type, google_search_console_site, google_analytics_property_id, created_at',
+      [name, websiteUrl, websiteType, sealed.iv, sealed.encrypted, googleSearchConsoleSite, googleAnalyticsPropertyId || null]
     );
     res.status(201).json({ ...result.rows[0], indexnow_key: key, indexnow_key_file_url: websiteUrl + '/' + key + '.txt' });
   } catch (error) {
