@@ -7,7 +7,7 @@ let googleToken = null;
 let googleTokenExpiresAt = 0;
 
 const config = {
-  indexnow: () => Boolean(process.env.INDEXNOW_SITE_URL && process.env.INDEXNOW_KEY),
+  indexnow: () => true,
   bing: () => Boolean(process.env.BING_WEBMASTER_API_KEY),
   googleSearchConsole: () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN && process.env.GOOGLE_SEARCH_CONSOLE_SITE),
   googleAnalytics: () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN && process.env.GOOGLE_ANALYTICS_PROPERTY_ID)
@@ -37,10 +37,10 @@ function validateUrls(urls, configuredSite) {
   }))];
 }
 
-async function record(provider, url, status, message) {
+async function record(provider, url, status, message, websiteId = null) {
   await query(
-    'INSERT INTO submission_logs(provider, submitted_url, status, message) VALUES($1,$2,$3,$4)',
-    [provider, url, status, String(message || '').slice(0, 1000)]
+    'INSERT INTO submission_logs(provider, submitted_url, status, message, website_id) VALUES($1,$2,$3,$4,$5)',
+    [provider, url, status, String(message || '').slice(0, 1000), websiteId]
   );
 }
 
