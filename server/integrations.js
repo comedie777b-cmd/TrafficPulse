@@ -9,8 +9,8 @@ let googleTokenExpiresAt = 0;
 const config = {
   indexnow: () => true,
   bing: () => Boolean(process.env.BING_WEBMASTER_API_KEY),
-  googleSearchConsole: () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN && process.env.GOOGLE_SEARCH_CONSOLE_SITE),
-  googleAnalytics: () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN && process.env.GOOGLE_ANALYTICS_PROPERTY_ID)
+  googleSearchConsole: () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN),
+  googleAnalytics: () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN)
 };
 
 function siteHost(value) {
@@ -134,25 +134,36 @@ router.post('/submit', requireAdmin, async (req, res) => {
 
 router.post('/sitemap', requireAdmin, async (req, res) => {
   try {
-    if (!config.googleSearchConsole()) return res.status(400).json({ error: 'Google Search Console is not configured. Add Google OAuth and GOOGLE_SEARCH_CONSOLE_SITE in Render.' });
+    if (!config.googleSearchConsole()) return res.status(400).json({ error: 'Google OAuth is not configured. Add the Google credentials in Render.' });
+    const websiteId = Number(req.body?.website_id);
+    if (!Number.isSafeInteger(websiteId) || websiteId < 1) throw new Error('Select a website first.');
+    const websiteResult = await query('SELECT * FROM websites WHERE id=$1', [websiteId]);
+    if (!websiteResult.rowCount) throw new Error('Selected website was not found.');
+    const website = websiteResult.rows[0];
+    const site = website.google_search_console_site || website.website_url;
     const sitemap = new URL(req.body?.sitemap_url);
-    const site = process.env.GOOGLE_SEARCH_CONSOLE_SITE;
-    if (sitemap.protocol !== 'https:' || sitemap.hostname.toLowerCase() !== siteHost(site)) throw new Error('The sitemap must be HTTPS and belong to the verified Search Console site.');
+    if (sitemap.protocol !== 'https:' || sitemap.hostname.toLowerCase() !== siteHost(site)) throw new Error('The sitemap must be HTTPS and belong to the selected website’s verified Search Console property.');
     const endpoint = 'https://www.googleapis.com/webmasters/v3/sites/' + encodeURIComponent(site) + '/sitemaps/' + encodeURIComponent(sitemap.toString());
     await googleRequest(endpoint, { method: 'PUT' });
-    await record('googleSearchConsole', sitemap.toString(), 'submitted', 'Sitemap submitted to Search Console');
+    await record('googleSearchConsole', sitemap.toString(), 'submitted', 'Sitemap submitted to Search Console', websiteId);
     res.json({ status: 'submitted', sitemap_url: sitemap.toString(), message: 'Sitemap submitted. Google decides when and whether to crawl it.' });
   } catch (error) { res.status(400).json({ error: error.message }); }
 });
 
-router.get('/analytics', requireAdmin, async (_req, res) => {
+router.get('/analytics', requireAdmin, async (req, res) => {
   try {
-    if (!config.googleAnalytics()) return res.status(400).json({ error: 'Google Analytics is not configured. Add Google OAuth and GOOGLE_ANALYTICS_PROPERTY_ID in Render.' });
+    if (!config.googleAnalytics()) return res.status(400).json({ error: 'Google OAuth is not configured. Add the Google credentials in Render.' });
+    const websiteId = Number(req.query.website_id);
+    if (!Number.isSafeInteger(websiteId) || websiteId < 1) throw new Error('Select a website first.');
+    const websiteResult = await query('SELECT * FROM websites WHERE id=$1', [websiteId]);
+    if (!websiteResult.rowCount) throw new Error('Selected website was not found.');
+    const propertyId = websiteResult.rows[0].google_analytics_property_id;
+    if (!propertyId) throw new Error('Add this website’s numeric Google Analytics property ID in the Websites section.');
     const endDate = new Date();
     const startDate = new Date(endDate);
     startDate.setDate(startDate.getDate() - 27);
     const fmt = date => date.toISOString().slice(0, 10);
-    const property = encodeURIComponent(process.env.GOOGLE_ANALYTICS_PROPERTY_ID);
+    const property = encodeURIComponent(propertyId);
     const data = await googleRequest('https://analyticsdata.googleapis.com/v1beta/properties/' + property + ':runReport', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
