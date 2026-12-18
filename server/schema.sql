@@ -15,3 +15,12 @@ CREATE TABLE IF NOT EXISTS submission_sources (
  submission_method TEXT NOT NULL DEFAULT 'manual', status TEXT NOT NULL DEFAULT 'review',
  notes TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS submission_logs (
+ id BIGSERIAL PRIMARY KEY,
+ provider TEXT NOT NULL,
+ submitted_url TEXT NOT NULL,
+ status TEXT NOT NULL,
+ message TEXT,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS submission_logs_created_at_idx ON submission_logs(created_at DESC);
