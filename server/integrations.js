@@ -13,12 +13,20 @@ const config = {
 };
 
 function siteHost(value) {
+  if (String(value).startsWith('sc-domain:')) return String(value).slice('sc-domain:'.length).toLowerCase();
   const url = new URL(value);
   if (url.protocol !== 'https:') throw new Error('Only HTTPS website URLs are accepted.');
   return url.hostname.toLowerCase();
 }
 
-function requireAdmin(req, res, next) {\n  const expected = process.env.TRAFFICPULSE_ADMIN_TOKEN;\n  if (!expected) return res.status(503).json({ error: 'Set TRAFFICPULSE_ADMIN_TOKEN in Render before using protected integrations.' });\n  if (req.get('x-admin-token') !== expected) return res.status(401).json({ error: 'Admin token is missing or incorrect.' });\n  next();\n}\n\nfunction validateUrls(urls, configuredSite) {
+function requireAdmin(req, res, next) {
+  const expected = process.env.TRAFFICPULSE_ADMIN_TOKEN;
+  if (!expected) return res.status(503).json({ error: 'Set TRAFFICPULSE_ADMIN_TOKEN in Render before using protected integrations.' });
+  if (req.get('x-admin-token') !== expected) return res.status(401).json({ error: 'Admin token is missing or incorrect.' });
+  next();
+}
+
+function validateUrls(urls, configuredSite) {
   if (!Array.isArray(urls) || urls.length < 1 || urls.length > 100) throw new Error('Submit between 1 and 100 URLs per batch.');
   const host = siteHost(configuredSite);
   return [...new Set(urls.map(value => {
@@ -44,7 +52,9 @@ async function googleAccessToken() {
     grant_type: 'refresh_token'
   });
   const response = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body
   });
   const data = await response.json();
   if (!response.ok || !data.access_token) throw new Error(data.error_description || data.error || 'Google OAuth token refresh failed.');
@@ -59,9 +69,9 @@ async function googleRequest(url, options = {}) {
     ...options,
     headers: { Authorization: 'Bearer ' + token, ...(options.headers || {}) }
   });
-  const text = await response.text();
-  if (!response.ok) throw new Error('Google API ' + response.status + ': ' + text.slice(0, 500));
-  return text ? JSON.parse(text) : {};
+  const body = await response.text();
+  if (!response.ok) throw new Error('Google API ' + response.status + ': ' + body.slice(0, 500));
+  return body ? JSON.parse(body) : {};
 }
 
 router.get('/status', (_req, res) => {
@@ -91,7 +101,7 @@ router.post('/submit', requireAdmin, async (req, res) => {
       const key = process.env.INDEXNOW_KEY;
       const keyLocation = process.env.INDEXNOW_KEY_LOCATION || new URL('/' + key + '.txt', site).toString();
       const keyFile = await fetch(keyLocation);
-      if (!keyFile.ok || (await keyFile.text()).trim() !== key) throw new Error('IndexNow key verification failed. Host a public text file named ' + key + '.txt containing the exact key at your website root, or set INDEXNOW_KEY_LOCATION.');
+      if (!keyFile.ok || (await keyFile.text()).trim() !== key) throw new Error('IndexNow key verification failed. Host a public text file named ' + key + '.txt containing the exact key on your website, or set INDEXNOW_KEY_LOCATION.');
       const response = await fetch('https://api.indexnow.org/indexnow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
@@ -121,7 +131,7 @@ router.post('/sitemap', requireAdmin, async (req, res) => {
     if (!config.googleSearchConsole()) return res.status(400).json({ error: 'Google Search Console is not configured. Add Google OAuth and GOOGLE_SEARCH_CONSOLE_SITE in Render.' });
     const sitemap = new URL(req.body?.sitemap_url);
     const site = process.env.GOOGLE_SEARCH_CONSOLE_SITE;
-    if (sitemap.protocol !== 'https:' || sitemap.hostname !== siteHost(site)) throw new Error('The sitemap must be HTTPS and belong to the verified Search Console site.');
+    if (sitemap.protocol !== 'https:' || sitemap.hostname.toLowerCase() !== siteHost(site)) throw new Error('The sitemap must be HTTPS and belong to the verified Search Console site.');
     const endpoint = 'https://www.googleapis.com/webmasters/v3/sites/' + encodeURIComponent(site) + '/sitemaps/' + encodeURIComponent(sitemap.toString());
     await googleRequest(endpoint, { method: 'PUT' });
     await record('googleSearchConsole', sitemap.toString(), 'submitted', 'Sitemap submitted to Search Console');
