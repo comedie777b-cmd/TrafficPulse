@@ -153,7 +153,7 @@ router.get('/analytics', requireAdmin, async (_req, res) => {
       body: JSON.stringify({
         dateRanges: [{ startDate: fmt(startDate), endDate: fmt(endDate) }],
         metrics: [{ name: 'activeUsers' }, { name: 'sessions' }, { name: 'screenPageViews' }],
-        dimensions: [{ name: 'sessionDefaultChannelGroup' }],
+        dimensions: [{ name: 'sessionDefaultChannelGroup' }, { name: 'sessionSource' }, { name: 'sessionMedium' }, { name: 'sessionCampaignName' }],
         limit: 20
       })
     });
