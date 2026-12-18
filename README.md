@@ -15,7 +15,7 @@ Create a PostgreSQL database and a Web Service connected to this repository. Bui
 
 ## Free API integrations
 
-All credentials are read only by the Express server. Never add secrets to Vite variables or frontend source.
+All credentials are read only by the Express server. Never add secrets to Vite variables or frontend source. Set a long random `TRAFFICPULSE_ADMIN_TOKEN` in Render; the dashboard asks for this token before allowing submissions, history access or analytics queries.
 
 ### IndexNow
 Set:
@@ -53,7 +53,7 @@ A successful submission means the provider accepted the notification or sitemap 
 ## API endpoints
 - `GET /api/health`
 - `GET /api/integrations/status`
-- `GET /api/integrations/submissions`
-- `POST /api/integrations/submit` with `{ "provider": "indexnow" | "bing", "urls": ["https://..."] }`
-- `POST /api/integrations/sitemap` with `{ "sitemap_url": "https://.../sitemap.xml" }`
-- `GET /api/integrations/analytics`
+- `GET /api/integrations/submissions` (requires `x-admin-token` header)
+- `POST /api/integrations/submit` (requires `x-admin-token` header) with `{ "provider": "indexnow" | "bing", "urls": ["https://..."] }`
+- `POST /api/integrations/sitemap` (requires `x-admin-token` header) with `{ "sitemap_url": "https://.../sitemap.xml" }`
+- `GET /api/integrations/analytics` (requires `x-admin-token` header)
