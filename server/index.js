@@ -5,6 +5,7 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import integrationsRouter from './integrations.js';
+import sitesRouter from './sites.js';
 import { fileURLToPath } from 'node:url';
 import { query, pool } from './db.js';
 const app = express();
@@ -13,6 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || true }));
 app.use(express.json({ limit: '1mb' }));
 app.use('/api/integrations', integrationsRouter);
+app.use('/api/sites', sitesRouter);
 app.get('/api/health', async (_req, res) => {
  let database = 'not_configured';
  if (pool) { try { await query('SELECT 1'); database = 'connected'; } catch { database = 'error'; } }
