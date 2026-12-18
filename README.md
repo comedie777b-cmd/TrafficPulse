@@ -8,43 +8,41 @@ A small, honest traffic-promotion workspace. React/Vite frontend, Express API an
 3. Run `npm install`, then `npm run dev`.
 4. Open http://localhost:5173.
 
-The server creates the database tables from `server/schema.sql` on startup when `DATABASE_URL` is configured. The SQL uses `CREATE TABLE IF NOT EXISTS`, so existing campaign and click data is preserved.
+The server creates the database tables from `server/schema.sql` on startup when `DATABASE_URL` is configured. Schema changes are additive and preserve existing campaign and click data.
 
 ## Render deployment
 Create a PostgreSQL database and a Web Service connected to this repository. Build command: `npm install && npm run build`; start command: `npm start`. Set `DATABASE_URL` to the Render internal database URL and `DATABASE_SSL=false` when using Render's internal network. Database tables are initialized automatically at service startup.
 
-## Free API integrations
+## Multi-website workspace
 
-All credentials are read only by the Express server. Never add secrets to Vite variables or frontend source. Set a long random `TRAFFICPULSE_ADMIN_TOKEN` in Render; the dashboard asks for this token before allowing submissions, history access or analytics queries.
+TrafficPulse supports multiple websites in one dashboard, including referral, affiliate, blog/content and other sites. Open **Websites**, enter the admin token on the Submissions page, then add each website using its HTTPS homepage.
 
-### IndexNow
-Set:
-- `INDEXNOW_SITE_URL`: your canonical HTTPS site URL, for example `https://www.example.com`.
-- `INDEXNOW_KEY`: a random 8–128 character key containing letters, numbers or hyphens.
-- `INDEXNOW_KEY_LOCATION` (optional): public URL of the key file.
+Each website receives its own IndexNow key. The key is encrypted in PostgreSQL using AES-256-GCM with a key derived from the server-side `TRAFFICPULSE_ADMIN_TOKEN`. Keep that admin token stable while websites are registered; changing it will make existing encrypted IndexNow keys unreadable, so keys would need to be regenerated.
 
-Before submitting, publish a plain-text file named `{INDEXNOW_KEY}.txt` on the website. Its contents must be exactly the key. By default TrafficPulse checks `https://www.example.com/{INDEXNOW_KEY}.txt`. The file must be publicly reachable and return the key as plain text. The website must be yours or one you are authorized to manage.
+After adding a website, publish a public plain-text file at the exact path shown in the dashboard (for example `https://example.com/{key}.txt`). Its contents must be exactly the generated key. TrafficPulse checks that file before sending IndexNow notifications.
 
-### Bing Webmaster
-Verify your website in Bing Webmaster Tools, generate a Webmaster API key, then set `BING_WEBMASTER_API_KEY` and `BING_SITE_URL`. TrafficPulse uses Bing's documented batch URL submission endpoint.
+For Bing, verify every website in Bing Webmaster Tools. One `BING_WEBMASTER_API_KEY` for the connected Bing Webmaster account is used with the selected website URL. For Google, add each website's Search Console property and numeric GA4 property ID in the Websites page. The shared Google OAuth account must have access to every property.
 
-### Google Search Console and Analytics
-Create a Google Cloud OAuth client and generate a refresh token for a Google account that has access to your verified properties. Grant the required scopes:
+## Server environment variables
+
+Set credentials only in Render → Web Service → Environment. Never add secrets to Vite variables or frontend source.
+
+- `TRAFFICPULSE_ADMIN_TOKEN`: long, random admin secret. The dashboard asks for it before website management, submissions, history or analytics.
+- `BING_WEBMASTER_API_KEY`: optional Bing Webmaster API key for the connected account.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`: optional server-side Google OAuth credentials.
+
+The Google refresh token must include these scopes:
 - `https://www.googleapis.com/auth/webmasters` for Search Console sitemap submission.
 - `https://www.googleapis.com/auth/analytics.readonly` for GA4 reporting.
 
-Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN`. Then set:
-- `GOOGLE_SEARCH_CONSOLE_SITE`: exact property URL such as `https://www.example.com/`, or a domain property such as `sc-domain:example.com`.
-- `GOOGLE_ANALYTICS_PROPERTY_ID`: numeric GA4 property ID, not the measurement ID.
-
-The Google refresh token is exchanged server-side for short-lived access tokens. TrafficPulse does not store Google credentials in PostgreSQL.
+Google OAuth credentials are exchanged server-side for short-lived access tokens. They are not stored in PostgreSQL.
 
 ## Dashboard features
+- Multi-website portfolio with per-site IndexNow key and verification.
+- Website-specific IndexNow and Bing URL batch submission (up to 100 URLs per request).
+- Per-website Google Search Console sitemap submission.
+- Per-website Google Analytics 4 reports for the last 28 days.
 - Campaign creation and tracked-link redirect/click recording.
-- API connection status based on server environment configuration.
-- IndexNow and Bing batch URL submission (up to 100 URLs per request).
-- Google Search Console sitemap submission.
-- Google Analytics 4 report for the last 28 days.
 - Persistent submission history in PostgreSQL.
 
 ## Important limitations
@@ -53,7 +51,10 @@ A successful submission means the provider accepted the notification or sitemap 
 ## API endpoints
 - `GET /api/health`
 - `GET /api/integrations/status`
-- `GET /api/integrations/submissions` (requires `x-admin-token` header)
-- `POST /api/integrations/submit` (requires `x-admin-token` header) with `{ "provider": "indexnow" | "bing", "urls": ["https://..."] }`
-- `POST /api/integrations/sitemap` (requires `x-admin-token` header) with `{ "sitemap_url": "https://.../sitemap.xml" }`
-- `GET /api/integrations/analytics` (requires `x-admin-token` header)
+- `GET /api/sites` (requires `x-admin-token`)
+- `POST /api/sites` (requires `x-admin-token`) with `name`, `website_url`, `website_type`, and optional Google property fields.
+- `DELETE /api/sites/:id` (requires `x-admin-token`)
+- `GET /api/integrations/submissions` (requires `x-admin-token`)
+- `POST /api/integrations/submit` (requires `x-admin-token`) with `provider`, `website_id`, and `urls`.
+- `POST /api/integrations/sitemap` (requires `x-admin-token`) with `website_id` and `sitemap_url`.
+- `GET /api/integrations/analytics?website_id=:id` (requires `x-admin-token`).
