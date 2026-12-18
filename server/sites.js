@@ -65,7 +65,7 @@ router.post('/', admin, async (req, res) => {
     const websiteType = ['referral', 'affiliate', 'content', 'other'].includes(req.body?.website_type) ? req.body.website_type : 'content';
     const googleSearchConsoleSite = String(req.body?.google_search_console_site || '').trim().slice(0, 255) || null;
     const googleAnalyticsPropertyId = String(req.body?.google_analytics_property_id || '').trim();
-    if (googleAnalyticsPropertyId && !/^\\d+$/.test(googleAnalyticsPropertyId)) throw new Error('Google Analytics property ID must contain numbers only.');
+    if (googleAnalyticsPropertyId && !/^\d+$/.test(googleAnalyticsPropertyId)) throw new Error('Google Analytics property ID must contain numbers only.');
     if (!name) throw new Error('Enter a name for this website.');
     const key = randomBytes(16).toString('hex');
     const sealed = encrypt(key);
