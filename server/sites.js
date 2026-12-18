@@ -24,7 +24,7 @@ function encrypt(value) {
   return { iv: iv.toString('hex'), encrypted: Buffer.concat([encrypted, cipher.getAuthTag()]).toString('hex') };
 }
 
-function decrypt(iv, encrypted) {
+export function decryptWebsiteKey(iv, encrypted) {
   const data = Buffer.from(encrypted, 'hex');
   const decipher = createDecipheriv('aes-256-gcm', encryptionKey(), Buffer.from(iv, 'hex'));
   decipher.setAuthTag(data.subarray(data.length - 16));
@@ -48,7 +48,7 @@ router.get('/', admin, async (_req, res) => {
       name: site.name,
       website_url: site.website_url,
       website_type: site.website_type,
-      indexnow_key: decrypt(site.indexnow_key_iv, site.indexnow_key_encrypted),
+      indexnow_key: decryptWebsiteKey(site.indexnow_key_iv, site.indexnow_key_encrypted),
       created_at: site.created_at
     })));
   } catch (error) {
