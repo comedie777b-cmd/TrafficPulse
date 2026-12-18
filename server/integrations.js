@@ -107,7 +107,7 @@ router.post('/submit', requireAdmin, async (req, res) => {
       const key = decryptWebsiteKey(website.indexnow_key_iv, website.indexnow_key_encrypted);
       const keyLocation = new URL('/' + key + '.txt', site).toString();
       const keyFile = await fetch(keyLocation);
-      if (!keyFile.ok || (await keyFile.text()).trim() !== key) throw new Error('IndexNow key verification failed. Host a public text file named ' + key + '.txt containing the exact key on your website, or set INDEXNOW_KEY_LOCATION.');
+      if (!keyFile.ok || (await keyFile.text()).trim() !== key) throw new Error('IndexNow key verification failed. Host a public text file named ' + key + '.txt containing the exact key at your website root.');
       const response = await fetch('https://api.indexnow.org/indexnow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
